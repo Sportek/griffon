@@ -35,6 +35,10 @@ BASE_URL = "https://www.centris.ca"
 
 # "" = the whole province (still capped at ~5000 results by Centris).
 DEFAULT_AREAS = ["montreal", "laval", "longueuil", "quebec", "gatineau", "sherbrooke", "trois-rivieres"]
+# One request per listing plus one per 20-result page. On 2026-12-10 a run spent the global
+# 6000 cap in Laval (5709 listings sent) with five areas still to go, so it ended FAILED and
+# never deactivated anything. SCRAPER_MAX_REQUESTS_CENTRIS overrides it.
+RENT_MAX_REQUESTS = 15000
 
 HEADERS = {
     "User-Agent": (
@@ -243,7 +247,10 @@ def scrape(
     seen: set[str] = set()
     health = CrawlHealth("centris")
     sort_seed = random.randint(1, 999_999_999)  # one order for the whole run
-    with PoliteClient(headers=HEADERS, timeout=30, follow_redirects=True, source="centris") as client:
+    with PoliteClient(
+        headers=HEADERS, timeout=30, follow_redirects=True, source="centris",
+        default_max_requests=RENT_MAX_REQUESTS,
+    ) as client:
         for area in areas:
             total, area_ids, failed_in_a_row = None, set(), 0
             for page in range(1, max_pages_per_area + 1):
