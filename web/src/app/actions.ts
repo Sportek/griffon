@@ -16,6 +16,7 @@ import {
   type SavedSearchInput,
   type TrackingInput,
 } from "@/lib/api";
+import { clearMapPins } from "@/lib/map-cache";
 import { toAlertFilter, toFilter, type SearchState } from "@/lib/search-params";
 import { asGroups } from "@/lib/groups";
 import type {
@@ -72,6 +73,7 @@ export async function loadListingSummary(id: string): Promise<Result<ListingSumm
 export async function saveTracking(listingId: string, input: TrackingInput): Promise<Result<Tracking>> {
   const result = await attempt(() => updateTracking(listingId, input));
   if (result.ok) {
+    if (input.hidden !== undefined) clearMapPins();
     revalidatePath("/suivi");
     revalidatePath(`/annonces/${listingId}`);
   }

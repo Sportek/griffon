@@ -20,6 +20,9 @@ class ListingIndexes implements ApplicationRunner {
 
 	static final String TEXT_INDEX = "listing_text_v2";
 
+	/** Replaced by the same index with _id, the tiebreaker of every sort. */
+	private static final String OUTDATED_NEWEST_INDEX = "listingType_1_firstSeenAt_-1";
+
 	private final MongoTemplate mongo;
 
 	ListingIndexes(MongoTemplate mongo) {
@@ -43,7 +46,10 @@ class ListingIndexes implements ApplicationRunner {
 				new IndexModel(Indexes.ascending("source", "active", "lastSeenAt")),
 				// Deactivation is scoped by run (rentals or sales of a source), searches by type.
 				new IndexModel(Indexes.ascending("source", "listingType", "active", "lastSeenAt")),
-				new IndexModel(Indexes.compoundIndex(Indexes.ascending("listingType"), Indexes.descending("firstSeenAt"))),
+				// With _id like ListingSort.NEWEST: without it, MongoDB reads and sorts every listing
+				// of the type before returning the first one.
+				new IndexModel(Indexes.compoundIndex(Indexes.ascending("listingType"),
+						Indexes.descending("firstSeenAt", "_id"))),
 				new IndexModel(Indexes.ascending(DuplicateDetector.KEY), new IndexOptions().sparse(true)),
 				new IndexModel(Indexes.ascending("duplicateOf"), new IndexOptions().sparse(true)),
 				new IndexModel(Indexes.ascending(Buildings.KEY), new IndexOptions().sparse(true)),
@@ -58,6 +64,17 @@ class ListingIndexes implements ApplicationRunner {
 							.weights(new Document("title", 5).append("address", 3)
 								.append("neighborhood", 3)
 								.append("city", 3)))));
+		dropOutdatedNewestIndex(listings);
+	}
+
+	/** Once its replacement exists, so searches always have one of the two. */
+	private static void dropOutdatedNewestIndex(MongoCollection<Document> listings) {
+		for (Document index : listings.listIndexes()) {
+			if (OUTDATED_NEWEST_INDEX.equals(index.getString("name"))) {
+				listings.dropIndex(OUTDATED_NEWEST_INDEX);
+				return;
+			}
+		}
 	}
 
 	/** MongoDB allows a single text index per collection: replace older definitions. */
